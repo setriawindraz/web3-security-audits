@@ -1,9 +1,9 @@
-# Bridge UI State Sync Failure
+# Bridge UI State Synchronization Failure
 
 ## Context
-- **Severity:** P2 (Data inconsistency, UI bug with workaround)
-- **Network/Environment:** LitVM LiteForge (Zeeve RPC), Chain ID: 4441, RPC: https://rpc.testnet.liteforge.zeeve.net/, OS/Tools: iOS, MetaMask Mobile, Timestamp: 2026-11-20 23:45 (UTC+7)
-- **Objective:** To verify UI state synchronization with on-chain transaction success.
+- **Severity:** P2 (State Desynchronization / Potential Double-Submission Risk)
+- **Network/Environment:** LitVM LiteForge (Zeeve RPC), Chain ID: 4441, RPC: https://rpc.testnet.liteforge.zeeve.net/. OS/Tools: iOS, MetaMask Mobile.
+- **Objective:** Analyze frontend state desynchronization risks when on-chain transaction execution succeeds but UI fails to reflect the state.
 
 ## Steps to Reproduce
 1. Connect MetaMask to LitVM LiteForge Testnet (Zeeve RPC).
@@ -12,11 +12,11 @@
 4. Approve the transaction in MetaMask.
 5. Observe the frontend UI status after transaction submission.
 
-## Expected Result
-The UI should display a "Success" or "Pending" status and update the user's balance accordingly after the transaction is confirmed on-chain.
+## Expected Behavior
+The UI should display a "Success" or "Pending" status and accurately update the user's balance after the transaction is confirmed on-chain.
 
-## Actual Result
-The UI returns a "Status unavailable" error. It fails to sync the frontend state with the on-chain data. Users may panic and attempt to re-submit the transaction multiple times, potentially causing bridge congestion.
+## Actual Behavior
+The UI returns a "Status unavailable" error, failing to sync frontend state with on-chain data. **Security Impact:** This desynchronization can mislead users into believing the transaction failed, prompting redundant re-submissions. In a bridge protocol, this could lead to transaction queue congestion or unintended double-spending attempts.
 
 ## Evidence
 - **Tx Hash/Log:** 0x0d4b66b9c01f2dd4af13adcd780711be90b621868b0fcd48b27b90b08ae41e1a
@@ -28,4 +28,4 @@ The UI returns a "Status unavailable" error. It fails to sync the frontend state
 1/1 (Observed consistently during the bridging attempt on 2026-11-20)
 
 ## Duplicate Check
-No similar issue found in public discussions during the time of testing.
+No similar issue found in public discussions at the time of testing.
