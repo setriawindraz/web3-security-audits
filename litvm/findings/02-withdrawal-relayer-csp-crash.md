@@ -1,9 +1,9 @@
-## Bridge UI "processing response error" and "Status unavailable" due to CSP `eval` restriction
+## Bridge Relayer Halt Due to Frontend CSP `eval` Restriction
 
 **Context:**
-- **Severity:** P2 — Withdrawal (burn) transaction succeeds on LitVM, but the frontend crashes due to a Content Security Policy (CSP) block, preventing the automated relayer from processing the claim. Funds are stuck, and UI misleads the user.
+- **Severity:** P2 — Infrastructure/Relayer Failure. Withdrawal (burn) transaction succeeds on LitVM, but the frontend/relayer crashes due to a Content Security Policy (CSP) block. This prevents the automated relayer from processing the claim, leaving funds stuck in a pending state and misinforming the user.
 - **Network/Environment:** LitVM LiteForge (Zeeve RPC), Chain ID: 4441, RPC URL: https://rpc.testnet.liteforge.zeeve.net/, OS/Tools: MacBook Mid-2012 / Brave (Hardware Accel OFF), Wallet: MetaMask / Rabby, Timestamp: 2026-11-28 17:00 (UTC+7)
-- **Objective:** Verify cross-chain withdrawal claim status after 0.05 zkLTC withdrawal from LitVM to Sepolia.
+- **Objective:** Verify cross-chain withdrawal claim status and relayer execution after 0.05 zkLTC withdrawal from LitVM to Sepolia.
 
 **Steps to Reproduce:**
 1. Go to `https://bridge.liteforge.zeeve.net` and connect wallet.
@@ -14,11 +14,13 @@
 6. Click the "Refresh" button on the card.
 7. Open DevTools (Inspect) -> Console / Issues tab.
 
-**Expected Result:**
+**Expected Behavior:**
 The UI should fetch the latest claim status from the relayer/API, display "Success", and the 0.05 zkLTC should be minted to the user's Sepolia address.
 
-**Actual Result:**
-The UI displays "processing response error". Inspecting the browser Console reveals a critical error: **"Content Security Policy of your site blocks the use of 'eval' in JavaScript"**. This causes the frontend JavaScript to crash, preventing the refresh button from making any network requests (Network tab remains empty upon clicking refresh), halting the automated relayer claim process.
+**Actual Behavior:**
+The UI displays "processing response error". Inspecting the browser Console reveals a critical error: **"Content Security Policy of your site blocks the use of 'eval' in JavaScript"**. This causes the frontend JavaScript to crash, preventing the refresh button from making any network requests (Network tab remains empty upon clicking refresh). 
+
+**Security Impact:** The automated relayer claim process is halted. Users experiencing this cannot complete their withdrawal without manual intervention, leading to a Denial of Service (DoS) on the bridge's withdrawal mechanism and temporary asset lockup.
 
 **Evidence:**
 - **cURL:** N/A (Network tab is empty because the JS execution crashes before making a request).
