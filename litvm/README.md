@@ -1,5 +1,6 @@
-# LitVM — QA Report
-Testnet investigation focused on Bridge UI, Relayer Status, and Cross-chain Withdrawals (zkLTC & USDC).
+# LitVM — Infrastructure Security Assessment
+
+Testnet investigation focused on Cross-chain Bridge Infrastructure, Relayer Operations, and Withdrawal Mechanisms (zkLTC & USDC).
 
 ## Findings
 * [01 - Bridge UI State Sync Failure](findings/01-bridge-ui-sync-failure.md) (P2)
