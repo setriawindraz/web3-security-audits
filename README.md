@@ -2,8 +2,6 @@
 
 Independent Smart Contract Security Researcher based in Batam, Indonesia.
 
-[![X (Twitter)](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/setriawindra_z) [![LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white)](https://linkedin.com/in/setriawindraz)
-
 ## Core Skills
 - DeFi Protocol Testing & Invariant Checking
 - Smart Contract Exploit Reproduction (Foundry PoC)
